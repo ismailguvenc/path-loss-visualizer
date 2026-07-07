@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Path Loss Visualizer — ECE 420</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171b21; --panel2:#1d2229; --border:#2a3038;
+    --text:#e8eaed; --muted:#9aa4af; --accent:#cc0000; --accent2:#ff4d4d;
+    --good:#2fb872; --warn:#e8a33d; --water:#3aa0ff; --water-dark:#1c6fbf; --purple:#9d7cff;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:linear-gradient(180deg,#0b0d10,#12151a 400px); color:var(--text);
+    font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif; min-height:100vh;}
+  header{padding:18px 28px 14px; border-bottom:1px solid var(--border); display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap;}
+  .header-main{display:flex; flex-direction:column; gap:4px;}
+  header h1{font-size:20px; margin:0; letter-spacing:.2px;}
+  header .accent{color:var(--accent2);}
+  header .sub{color:var(--muted); font-size:13px;}
+  .info-links{display:flex; gap:8px; flex-shrink:0; margin-top:2px;}
+  .info-btn{background:var(--panel2); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:7px 14px; font-size:12.5px; cursor:pointer; font-weight:600;}
+  .info-btn:hover{background:#262c35;}
+  .info-btn.active{border-color:var(--accent); color:var(--accent2); background:#2a1418;}
+  .info-panel{max-height:0; overflow:hidden; background:var(--panel2); border-bottom:1px solid var(--border); transition:max-height .22s ease;}
+  .info-panel.open{max-height:70vh; overflow-y:auto;}
+  .info-content{display:none; padding:16px 28px; font-size:13px; line-height:1.7;}
+  .info-content.show{display:block;}
+  .info-content p{margin:0 0 10px;}
+  .info-content b{color:var(--accent2);}
+  .app{display:grid; grid-template-columns:300px 1fr; gap:18px; padding:18px 22px 40px; align-items:start;}
+  @media (max-width:1000px){ .app{grid-template-columns:1fr;} }
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px 16px 18px;}
+  .panel h2{font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 12px; display:flex; align-items:center; gap:8px;}
+  .envgrid{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px;}
+  .envbtn{border:1px solid var(--border); background:var(--panel2); border-radius:8px; padding:10px 8px; cursor:pointer; text-align:left;}
+  .envbtn.active{border-color:var(--accent); background:#2a1418;}
+  .envbtn b{font-size:12.5px; display:block;}
+  .envbtn .d{font-size:10.5px; color:var(--muted);}
+  .chipgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:14px;}
+  .chip{border:1px solid var(--border); background:var(--panel2); color:var(--text); border-radius:6px; padding:7px 4px; font-size:11.5px; cursor:pointer; text-align:center;}
+  .chip.active{background:linear-gradient(180deg,#e13333,var(--accent)); border-color:var(--accent); color:#fff;}
+  .freqlist{display:flex; flex-direction:column; gap:6px; margin-bottom:14px;}
+  .freqlist .chip{text-align:left; padding:8px 10px;}
+  .toggle2{display:flex; gap:6px; margin-bottom:14px;}
+  .toggle2 button{flex:1; border:1px solid var(--border); background:var(--panel2); color:var(--text); border-radius:6px; padding:8px 6px; font-size:12px; cursor:pointer;}
+  .toggle2 button.active{background:linear-gradient(180deg,#e13333,var(--accent)); border-color:var(--accent); color:#fff;}
+  button.ghost{width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:12.5px; cursor:pointer;}
+  button.ghost:hover{background:#262c35;}
+  .divider{height:1px;background:var(--border);margin:14px 0;}
+  .main-col{display:flex; flex-direction:column; gap:18px;}
+  .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px;}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px 14px;}
+  .card .label{font-size:11px; text-transform:uppercase; color:var(--muted); letter-spacing:.06em;}
+  .card .value{font-size:20px; font-weight:700; margin-top:4px;}
+  .card .value.small{font-size:15px;}
+  .card.gain .value{color:var(--good);}
+  .card.water .value{color:var(--water);}
+  .card.warn .value{color:var(--warn);}
+  svg{display:block; width:100%; height:auto;}
+  .section-title{font-size:14px; font-weight:600; margin:0 0 4px; color:var(--text); display:flex; align-items:center; justify-content:space-between;}
+  .section-title .hint{font-weight:400; font-size:11.5px; color:var(--muted);}
+  .tip{position:fixed; pointer-events:none; background:#0b0d10; border:1px solid var(--border); color:var(--text);
+    font-size:12px; padding:8px 10px; border-radius:6px; line-height:1.5; box-shadow:0 6px 18px rgba(0,0,0,.5); z-index:50; display:none; white-space:nowrap;}
+  .formula-box{background:var(--panel2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:12px; line-height:1.9;}
+  .formula-box code{display:block; background:#00000055; padding:5px 8px; border-radius:5px; margin:3px 0 8px;}
+  footer{text-align:center; color:var(--muted); font-size:11.5px; padding:10px 0 26px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-main">
+    <h1>Path Loss <span class="accent">Visualizer</span></h1>
+    <span class="sub">ECE 420 · Wireless Communications · NC State University — Free Space &amp; Lognormal Shadowing</span>
+  </div>
+  <div class="info-links">
+    <button class="info-btn" data-target="background">Background ▾</button>
+    <button class="info-btn" data-target="description">Description ▾</button>
+  </div>
+</header>
+
+<div class="info-panel" id="infoPanel">
+  <div class="info-content" id="info-background">
+    <p><b>Background:</b> Received signal power decays with distance from a transmitter. The free-space path loss model predicts loss (PL, in dB) growing as 20log&#8321;&#8320;(d), assuming an unobstructed line of sight. Real-world environments deviate from this because of reflection, diffraction, and scattering, which is captured by the more general log-distance path loss model PL(d) = PL(d&#8320;) + 10n&middot;log&#8321;&#8320;(d/d&#8320;), where d&#8320; is a reference distance, the path loss exponent n depends on the environment (larger in dense urban areas, smaller outdoors), plus a random lognormal shadowing term (a zero-mean Gaussian random variable in dB, with standard deviation &sigma;) that accounts for the scatter of measurements around that mean trend.</p>
+  </div>
+  <div class="info-content" id="info-description">
+    <p><b>Description of This Web Application:</b> Pick a propagation environment (urban, suburban, rural, or indoor), a distance range, a center frequency, and a shadowing standard deviation, and the app generates 50 synthetic measurements consistent with that model. It plots both the ideal free-space path loss curve and the fitted lognormal shadowing curve (with &plusmn;1&sigma; bounds) against your measurements, and uses least squares to estimate the path loss exponent directly from the noisy data. You will see how the path loss exponent varies by environment, why shadowing scatters measurements around the mean trend rather than following it exactly, and how a simple linear regression can recover propagation parameters from field measurements.</p>
+  </div>
+</div>
+<script>
+(function(){
+  const panel=document.getElementById('infoPanel');
+  let openTarget=null;
+  document.querySelectorAll('.info-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const target=btn.dataset.target;
+      if(openTarget===target){
+        panel.classList.remove('open');
+        document.getElementById('info-'+target).classList.remove('show');
+        btn.classList.remove('active');
+        openTarget=null;
+      } else {
+        document.querySelectorAll('.info-content').forEach(c=>c.classList.remove('show'));
+        document.querySelectorAll('.info-btn').forEach(b=>b.classList.remove('active'));
+        document.getElementById('info-'+target).classList.add('show');
+        btn.classList.add('active');
+        panel.classList.add('open');
+        openTarget=target;
+      }
+    });
+  });
+})();
+</script>
+
+<div class="app">
+
+  <!-- ===================== CONTROLS ===================== -->
+  <div class="panel controls">
+    <h2>Propagation Environment</h2>
+    <div class="envgrid" id="envGrid"></div>
+
+    <h2>Min Distance D<sub>min</sub></h2>
+    <div class="chipgrid" id="dminGrid"></div>
+
+    <h2>Max Distance D<sub>max</sub></h2>
+    <div class="chipgrid" id="dmaxGrid"></div>
+
+    <h2>Center Frequency F<sub>c</sub></h2>
+    <div class="freqlist" id="freqList"></div>
+
+    <h2>Shadow Std Dev &sigma;</h2>
+    <div class="chipgrid" id="sigmaGrid"></div>
+
+    <h2>Axis Scale</h2>
+    <div class="toggle2" id="scaleToggle">
+      <button class="active" data-scale="log">Log x-axis</button>
+      <button data-scale="linear">Linear x-axis</button>
+    </div>
+
+    <button class="ghost" id="regenBtn">↻ Regenerate Measurements</button>
+  </div>
+
+  <!-- ===================== MAIN ===================== -->
+  <div class="main-col">
+
+    <div class="cards" id="summaryCards"></div>
+
+    <div class="panel">
+      <div class="section-title">Path Loss vs. Distance
+        <span class="hint" id="chartHint"></span>
+      </div>
+      <svg id="plSvg" viewBox="0 0 760 420"></svg>
+    </div>
+
+    <div class="panel">
+      <div class="section-title">Equations</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px;">
+        <div class="formula-box"><b style="color:var(--warn)">Free Space Path Loss</b><code>PL(d) = 20&middot;log&#8321;&#8320;(4&pi;d/&lambda;)</code></div>
+        <div class="formula-box"><b style="color:var(--water)">Lognormal Shadowing</b><code>PL(d) = PL(d&#8320;) + 10n&middot;log&#8321;&#8320;(d/d&#8320;) + X<sub>&sigma;</sub></code></div>
+        <div class="formula-box"><b style="color:var(--purple)">LS Estimator for n</b><code>n&#770; = &Sigma;[PL<sub>meas</sub>&minus;PL(d&#8320;)]&middot;log(d/d&#8320;) / &Sigma;log&sup2;(d/d&#8320;)</code></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="tip" id="tooltip"></div>
+
+<footer>50 synthetic measurements are drawn per environment: PL<sub>meas</sub>(d) = PL(d&#8320;) + 10n&middot;log&#8321;&#8320;(d/d&#8320;) + X<sub>&sigma;</sub>, with X<sub>&sigma;</sub> ~ N(0,&sigma;&sup2;) and reference distance d&#8320; = 10 m.</footer>
+
+<script>
+(function(){
+"use strict";
+
+const svgNS='http://www.w3.org/2000/svg';
+function el(tag, attrs){ const e=document.createElementNS(svgNS, tag); for(const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+const log10 = x => Math.log(x)/Math.LN10;
+const C = 3e8;
+const D0 = 10; // meters
+
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeGaussian(rand){
+  let spare=null;
+  return function(){
+    if(spare!==null){ const v=spare; spare=null; return v; }
+    let u=0,v=0; while(u===0) u=rand(); while(v===0) v=rand();
+    const mag=Math.sqrt(-2*Math.log(u));
+    spare = mag*Math.sin(2*Math.PI*v);
+    return mag*Math.cos(2*Math.PI*v);
+  };
+}
+
+const ENVIRONMENTS = [
+  {key:'urban', label:'Urban', n:3.5, desc:'n = 3.5 (typ. 2.7–3.5)'},
+  {key:'suburban', label:'Suburban', n:2.8, desc:'n = 2.8 (typ. 2.7–3.0)'},
+  {key:'rural', label:'Rural', n:2.3, desc:'n = 2.3 (typ. 2.0–2.5)'},
+  {key:'indoor', label:'Indoor', n:3.0, desc:'n = 3 (typ. 1.6–4.0)'},
+];
+const DMIN_OPTS=[1,5,10,25,50,100];
+const DMAX_OPTS=[100,250,500,1000,2000,5000];
+const FREQ_OPTS=[
+  {f:900,label:'900 MHz (GSM)'},
+  {f:2400,label:'2400 MHz (Wi-Fi 2.4)'},
+  {f:3500,label:'3500 MHz (5G Sub-6)'},
+  {f:5800,label:'5800 MHz (Wi-Fi 5)'},
+  {f:28000,label:'28 GHz (5G mmWave)'},
+];
+const SIGMA_OPTS=[0,2,4,6,8,10,12];
+
+const state = { env:'urban', n:3.5, dmin:10, dmax:1000, fc:2400, sigma:9, scale:'log', seed:1 };
+
+function renderEnvGrid(){
+  const wrap=document.getElementById('envGrid'); wrap.innerHTML='';
+  ENVIRONMENTS.forEach(e=>{
+    const b=document.createElement('div'); b.className='envbtn'+(state.env===e.key?' active':'');
+    b.innerHTML=`<b>${e.label}</b><span class="d">${e.desc}</span>`;
+    b.addEventListener('click', ()=>{ state.env=e.key; state.n=e.n; renderEnvGrid(); render(); });
+    wrap.appendChild(b);
+  });
+}
+function renderChipGrid(id, opts, current, unit, cb){
+  const wrap=document.getElementById(id); wrap.innerHTML='';
+  opts.forEach(v=>{
+    const c=document.createElement('div'); c.className='chip'+(v===current?' active':'');
+    c.textContent = v>=1000 ? (v/1000)+'km' : v+unit;
+    c.addEventListener('click', ()=>{ cb(v); refreshAllChips(); render(); });
+    wrap.appendChild(c);
+  });
+}
+function renderFreqList(){
+  const wrap=document.getElementById('freqList'); wrap.innerHTML='';
+  FREQ_OPTS.forEach(o=>{
+    const c=document.createElement('div'); c.className='chip'+(o.f===state.fc?' active':'');
+    c.textContent=o.label;
+    c.addEventListener('click', ()=>{ state.fc=o.f; renderFreqList(); render(); });
+    wrap.appendChild(c);
+  });
+}
+function refreshAllChips(){
+  renderChipGrid('dminGrid', DMIN_OPTS, state.dmin, 'm', v=>state.dmin=v);
+  renderChipGrid('dmaxGrid', DMAX_OPTS, state.dmax, 'm', v=>state.dmax=v);
+  renderChipGrid('sigmaGrid', SIGMA_OPTS, state.sigma, 'dB', v=>state.sigma=v);
+}
+document.getElementById('regenBtn').addEventListener('click', ()=>{ state.seed++; render(); });
+document.querySelectorAll('#scaleToggle button').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    document.querySelectorAll('#scaleToggle button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); state.scale=b.dataset.scale; render();
+  });
+});
+
+/* ---------------------------------------------------------------------
+   Model
+--------------------------------------------------------------------- */
+function lambdaOf(fcMHz){ return C/(fcMHz*1e6); }
+function PLfs(d, fcMHz){ return 20*log10(4*Math.PI*d/lambdaOf(fcMHz)); }
+
+function tooltip_(){ return document.getElementById('tooltip'); }
+function showTip(html, evt){ const t=tooltip_(); t.innerHTML=html; t.style.display='block'; t.style.left=(evt.clientX+14)+'px'; t.style.top=(evt.clientY+14)+'px'; }
+function hideTip(){ tooltip_().style.display='none'; }
+
+function render(){
+  refreshAllChips();
+  const {n, dmin, dmax, fc, sigma, seed} = state;
+  const PLd0 = PLfs(D0, fc);
+  const rand = mulberry32(seed*7919 + Math.round(n*100) + fc);
+  const gauss = makeGaussian(rand);
+
+  const N=50;
+  const meas = [];
+  for(let i=0;i<N;i++){
+    const logD = Math.log(dmin) + rand()*(Math.log(dmax)-Math.log(dmin));
+    const d = Math.exp(logD);
+    const X = gauss()*sigma;
+    const PL = PLd0 + 10*n*log10(d/D0) + X;
+    meas.push({d, PL});
+  }
+
+  // Least-squares estimate of n
+  let num=0, den=0;
+  meas.forEach(m=>{
+    const x = log10(m.d/D0);
+    num += (m.PL-PLd0)*x;
+    den += x*x;
+  });
+  const nHat = den>0 ? num/(10*den) : n;
+
+  // residual std dev using fitted n
+  let sq=0;
+  meas.forEach(m=>{ const pred = PLd0+10*nHat*log10(m.d/D0); sq += (m.PL-pred)**2; });
+  const sigmaHat = Math.sqrt(sq/Math.max(1,N-1));
+
+  renderCards(n, nHat, sigmaHat, PLd0, fc);
+  renderChart(meas, n, nHat, sigma, PLd0, fc, dmin, dmax);
+}
+
+function renderCards(n, nHat, sigmaHat, PLd0, fc){
+  const cards=document.getElementById('summaryCards'); cards.innerHTML='';
+  [
+    {label:'True n (ground truth)', value:n.toFixed(2), cls:''},
+    {label:'Fitted n̂', value:nHat.toFixed(4), cls:'water'},
+    {label:'Error |n−n̂|', value:Math.abs(n-nHat).toFixed(4), cls: Math.abs(n-nHat)<0.3?'gain':'warn'},
+    {label:'Shadow std dev σ̂', value:sigmaHat.toFixed(2)+' dB', cls:''},
+    {label:'PL(d₀)', value:PLd0.toFixed(2)+' dB', cls:''},
+    {label:'Wavelength λ', value:(C/(fc*1e6)*100).toFixed(2)+' cm', cls:''},
+  ].forEach(it=>{
+    const c=document.createElement('div'); c.className='card '+it.cls;
+    c.innerHTML=`<div class="label">${it.label}</div><div class="value ${String(it.value).length>9?'small':''}">${it.value}</div>`;
+    cards.appendChild(c);
+  });
+  document.getElementById('chartHint').textContent = `${fc} MHz | d ∈ [${state.dmin} m, ${state.dmax>=1000?(state.dmax/1000)+' km':state.dmax+' m'}] | σ = ${state.sigma} dB | ${state.scale==='log'?'log':'linear'} x-axis`;
+}
+
+function renderChart(meas, n, nHat, sigma, PLd0, fc, dmin, dmax){
+  const svg=document.getElementById('plSvg'); svg.innerHTML='';
+  const W=760,H=420, padL=56,padR=20,padT=20,padB=48;
+  const plotW=W-padL-padR, plotH=H-padT-padB;
+
+  const dLo = Math.max(1, dmin*0.8), dHi = dmax*1.1;
+  const xOf = d => {
+    if(state.scale==='log') return padL + plotW*(log10(d)-log10(dLo))/(log10(dHi)-log10(dLo));
+    return padL + plotW*(d-dLo)/(dHi-dLo);
+  };
+
+  const allPL = meas.map(m=>m.PL).concat([PLfs(dLo,fc), PLfs(dHi,fc), PLd0+10*n*log10(dHi/D0)]);
+  const minPL = Math.min(...allPL)-8, maxPL = Math.max(...allPL)+8;
+  const yOf = v => padT + plotH*(1-(v-minPL)/(maxPL-minPL));
+
+  // grid
+  for(let t=0;t<=6;t++){
+    const val = minPL + (maxPL-minPL)*t/6;
+    const y=yOf(val);
+    svg.appendChild(el('line',{x1:padL,y1:y,x2:padL+plotW,y2:y,stroke:'#1d2229'}));
+    const lab=el('text',{x:padL-8,y:y+3,'text-anchor':'end','font-size':'9.5',fill:'#9aa4af'}); lab.textContent=val.toFixed(0); svg.appendChild(lab);
+  }
+  svg.appendChild(el('line',{x1:padL,y1:padT,x2:padL,y2:padT+plotH,stroke:'#3a4048'}));
+  svg.appendChild(el('line',{x1:padL,y1:padT+plotH,x2:padL+plotW,y2:padT+plotH,stroke:'#3a4048'}));
+
+  // x ticks
+  const xticks = state.scale==='log'
+    ? [1,2,5,10,20,50,100,200,500,1000,2000,5000].filter(d=>d>=dLo && d<=dHi)
+    : Array.from({length:7},(_,i)=>dLo+(dHi-dLo)*i/6);
+  xticks.forEach(d=>{
+    const x=xOf(d);
+    svg.appendChild(el('line',{x1:x,y1:padT,x2:x,y2:padT+plotH,stroke:'#1d2229'}));
+    const lab=el('text',{x,y:padT+plotH+16,'text-anchor':'middle','font-size':'9',fill:'#9aa4af'});
+    lab.textContent = d>=1000? (d/1000)+'k' : Math.round(d);
+    svg.appendChild(lab);
+  });
+
+  // free space curve
+  let dfs=''; const NP=200;
+  for(let i=0;i<=NP;i++){
+    const d = state.scale==='log' ? Math.exp(log10(dLo)*Math.LN10+(Math.log(dHi)-Math.log(dLo))*i/NP*Math.LN10/Math.LN10) : dLo+(dHi-dLo)*i/NP;
+    const dd = state.scale==='log' ? Math.exp(Math.log(dLo)+(Math.log(dHi)-Math.log(dLo))*i/NP) : d;
+    dfs += (i===0?'M':'L')+xOf(dd)+','+yOf(PLfs(dd,fc))+' ';
+  }
+  svg.appendChild(el('path',{d:dfs, fill:'none', stroke:'var(--warn)', 'stroke-width':2}));
+
+  // lognormal fit (mean) + bounds
+  function fitD(i){ return state.scale==='log' ? Math.exp(Math.log(dLo)+(Math.log(dHi)-Math.log(dLo))*i/NP) : dLo+(dHi-dLo)*i/NP; }
+  let dMean='', dUp='', dLow='';
+  for(let i=0;i<=NP;i++){
+    const dd=fitD(i);
+    const meanPL = PLd0+10*n*log10(dd/D0);
+    dMean += (i===0?'M':'L')+xOf(dd)+','+yOf(meanPL)+' ';
+    dUp += (i===0?'M':'L')+xOf(dd)+','+yOf(meanPL+sigma)+' ';
+    dLow += (i===0?'M':'L')+xOf(dd)+','+yOf(meanPL-sigma)+' ';
+  }
+  svg.appendChild(el('path',{d:dMean, fill:'none', stroke:'var(--water)', 'stroke-width':2.2}));
+  svg.appendChild(el('path',{d:dUp, fill:'none', stroke:'var(--water)', 'stroke-width':1.2, 'stroke-dasharray':'5,4', opacity:0.7}));
+  svg.appendChild(el('path',{d:dLow, fill:'none', stroke:'var(--water)', 'stroke-width':1.2, 'stroke-dasharray':'5,4', opacity:0.7}));
+
+  // measurements
+  meas.forEach(m=>{
+    const c=el('circle',{cx:xOf(m.d),cy:yOf(m.PL),r:4,fill:'var(--purple)',opacity:0.85,stroke:'#12081f'});
+    c.addEventListener('mousemove',(evt)=>{ showTip(`<b>d = ${m.d.toFixed(1)} m</b><br>PL = ${m.PL.toFixed(2)} dB`, evt); });
+    c.addEventListener('mouseleave', hideTip);
+    svg.appendChild(c);
+  });
+
+  // legend
+  const legItems = [
+    {c:'var(--purple)', t:'Measurements (50)', dot:true},
+    {c:'var(--warn)', t:'Free Space PL'},
+    {c:'var(--water)', t:'Lognormal Fit (mean)'},
+    {c:'var(--water)', t:'±1σ bounds', dashed:true},
+  ];
+  let lx=padL;
+  legItems.forEach(it=>{
+    if(it.dot) svg.appendChild(el('circle',{cx:lx+4,cy:padT-8,r:4,fill:it.c}));
+    else svg.appendChild(el('line',{x1:lx,y1:padT-8,x2:lx+16,y2:padT-8,stroke:it.c,'stroke-width':2,'stroke-dasharray': it.dashed?'5,4':'none'}));
+    const t=el('text',{x:lx+20,y:padT-5,'font-size':'10',fill:'var(--text)'}); t.textContent=it.t; svg.appendChild(t);
+    lx += it.t.length*6+34;
+  });
+
+  const axLabelX=el('text',{x:padL+plotW/2,y:H-6,'text-anchor':'middle','font-size':'11',fill:'#9aa4af'}); axLabelX.textContent='Distance (m)'; svg.appendChild(axLabelX);
+  const axLabelY=el('text',{x:16,y:padT+plotH/2,'text-anchor':'middle','font-size':'11',fill:'#9aa4af','transform':`rotate(-90 16 ${padT+plotH/2})`}); axLabelY.textContent='Path Loss (dB)'; svg.appendChild(axLabelY);
+}
+
+renderEnvGrid();
+renderFreqList();
+render();
+
+})();
+</script>
+</body>
+</html>
